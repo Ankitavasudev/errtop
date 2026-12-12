@@ -14,6 +14,8 @@ errtop kubectl -n payments --pod api-7d9f --since 30
 [See a generated report](https://ankitavasudev.github.io/errtop/),
 built from [`examples/incident.log`](examples/incident.log).
 
+![errtop report](docs/demo.png)
+
 ## Install
 
 ```bash
