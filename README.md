@@ -11,8 +11,10 @@ errtop analyze examples/incident.log -o html > report.html
 errtop kubectl -n payments --pod api-7d9f --since 30
 ```
 
-[See a generated report](https://ankitavasudev.github.io/errtop/),
-built from [`examples/incident.log`](examples/incident.log).
+[Try the interactive browser demo](https://ankitavasudev.github.io/errtop/):
+paste logs or upload a `.log` file and get the same counts, timeline, and
+top-error ranking as the CLI, plus error rate and first/last-seen times. It
+also runs on [`examples/incident.log`](examples/incident.log).
 
 ![errtop report](docs/demo.png)
 
