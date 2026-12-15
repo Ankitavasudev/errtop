@@ -4,65 +4,68 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>errtop — rank pod log errors in your browser</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>☕</text></svg>">
 <meta name="description" content="Paste kubectl logs and get the same analysis as the CLI: error/warn/info/debug counts, a per-minute timeline, and the top recurring error messages — all in your browser.">
 <style>
-:root{--bg:#0b1120;--panel:#141c2f;--panel-2:#1a2438;--text:#e6edf7;--muted:#8fa3bf;--line:#243049;--error:#f87171;--warn:#fbbf24;--info:#38bdf8;--debug:#a78bfa;--ok:#34d399}
+:root{--bg:#fff8fb;--panel:#ffffff;--panel-2:#fff1f6;--text:#2b1b24;--muted:#8a6b7a;--line:#f3d3e0;--error:#e11d63;--warn:#d97706;--info:#2563eb;--debug:#8b5cf6;--ok:#0e9f6e;--pink:#f472b6;--pink-deep:#ec4899;--shadow:0 10px 30px rgba(236,72,153,.10)}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(760px 460px at 10% -10%,rgba(56,189,248,.12),transparent 60%),radial-gradient(700px 450px at 95% 0%,rgba(248,113,113,.08),transparent 55%),var(--bg);color:var(--text);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.wrap{max-width:1120px;margin:0 auto;padding:22px 20px 56px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-h1{font-size:21px;margin:0}
-h1 code{color:var(--info);font-size:.82em}
-.sub{color:var(--muted);font-size:12px;margin-top:2px}
+body{margin:0;background:radial-gradient(760px 460px at 8% -10%,rgba(244,114,182,.16),transparent 60%),radial-gradient(700px 450px at 95% 0%,rgba(251,207,232,.5),transparent 55%),var(--bg);color:var(--text);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 22px 60px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:14px;max-width:560px}
+.logo{width:52px;height:52px;flex:none}
+h1{font-size:28px;margin:0;letter-spacing:-.02em}
+h1 code{color:var(--pink-deep);font-size:.82em;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:1px 7px}
+.sub{color:var(--muted);font-size:13.5px;margin-top:3px}
 .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.btn{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--muted);font-size:12.5px;cursor:pointer;transition:.15s;text-decoration:none}
-.btn:hover{color:var(--text);border-color:#354569;transform:translateY(-1px)}
-.btn.primary{background:var(--info);border-color:transparent;color:#04121c;font-weight:700}
-.btn.primary:hover{filter:brightness(1.1)}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;transition:.15s;text-decoration:none;box-shadow:0 2px 8px rgba(236,72,153,.06)}
+.btn:hover{border-color:var(--pink);transform:translateY(-1px);box-shadow:0 6px 16px rgba(236,72,153,.14)}
+.btn.primary{background:linear-gradient(135deg,var(--pink),var(--pink-deep));border-color:transparent;color:#fff;font-weight:700}
+.btn.primary:hover{filter:brightness(1.06)}
 .btn svg{width:15px;height:15px}
-.editor-panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:16px}
-.editor-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel-2)}
-.editor-h h2{margin:0;font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
-textarea{display:block;width:100%;height:200px;resize:vertical;border:0;outline:0;padding:14px;background:transparent;color:var(--text);font:12.5px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow:auto}
-textarea::placeholder{color:#46546e}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.card .n{font-size:22px;font-weight:700}
-.card .l{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.editor-panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:18px;box-shadow:var(--shadow)}
+.editor-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);background:var(--panel-2)}
+.editor-h h2{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+textarea{display:block;width:100%;height:210px;resize:vertical;border:0;outline:0;padding:16px;background:#2a1822;color:#ffe9f3;caret-color:var(--pink);font:12.5px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow:auto}
+textarea::placeholder{color:#9a7285}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 15px;box-shadow:0 4px 14px rgba(236,72,153,.06)}
+.card .n{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.card .l{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
 .card.error .n{color:var(--error)}.card.warn .n{color:var(--warn)}.card.info .n{color:var(--info)}.card.debug .n{color:var(--debug)}.card.ok .n{color:var(--ok)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
-h2{font-size:13px;margin:0 0 12px;color:var(--muted);letter-spacing:.07em;text-transform:uppercase}
-.bars{display:grid;gap:6px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
+h2{font-size:13px;margin:0 0 12px;color:var(--text);letter-spacing:.07em;text-transform:uppercase}
+.bars{display:grid;gap:7px}
 .bar-row{display:grid;grid-template-columns:56px 1fr 44px;gap:10px;align-items:center;font-size:12.5px}
-.track{background:#0b1224;border-radius:4px;height:10px;overflow:hidden}
-.fill{height:100%;background:linear-gradient(90deg,#2563eb,#38bdf8);border-radius:4px;transition:width .4s ease}
+.track{background:#fdebf3;border-radius:999px;height:10px;overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,var(--pink),var(--pink-deep));border-radius:999px;transition:width .4s ease}
 .count{text-align:right;color:var(--muted);font-family:ui-monospace,monospace}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid #f9e3ec;vertical-align:top}
 thead th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
 tbody tr:last-child td{border-bottom:0}
-tbody tr:hover{background:rgba(56,189,248,.05)}
-.rank{font-family:ui-monospace,monospace;color:var(--muted);width:30px}
+tbody tr:hover{background:#fff5f9}
+.rank{font-family:ui-monospace,monospace;color:var(--pink-deep);font-weight:700;width:30px}
 .err-msg{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;word-break:break-word}
 .bar-inline{display:grid;grid-template-columns:56px 1fr 36px;gap:8px;align-items:center;min-width:180px}
-.mini{background:#0b1224;border-radius:4px;height:7px;overflow:hidden}
-.mini i{display:block;height:100%;background:var(--error);border-radius:4px}
+.mini{background:#fdebf3;border-radius:999px;height:7px;overflow:hidden}
+.mini i{display:block;height:100%;background:linear-gradient(90deg,var(--pink),var(--pink-deep));border-radius:999px}
 .mini-num{text-align:right;color:var(--muted);font-family:ui-monospace,monospace}
-.empty{color:var(--muted);text-align:center;padding:30px 12px}
+.empty{color:var(--muted);text-align:center;padding:28px 12px}
 .foot{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:11px;margin-top:12px;flex-wrap:wrap}
-.kbd{border:1px solid var(--line);border-radius:5px;padding:0 6px;font:11px ui-monospace,monospace;background:var(--panel-2)}
-.err-box{margin:12px 0;border:1px solid rgba(248,113,113,.4);background:rgba(248,113,113,.08);color:#ffc6c6;border-radius:10px;padding:10px 14px;font-size:13px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:9px 18px;border:1px solid var(--line);border-radius:10px;background:rgba(11,17,32,.97);font-size:13px;z-index:30}
+.kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;font:11px ui-monospace,monospace;background:var(--panel)}
+.err-box{margin:12px 0;border:1px solid rgba(225,29,99,.35);background:rgba(225,29,99,.07);color:#9d174d;border-radius:10px;padding:10px 14px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 18px;border:1px solid var(--line);border-radius:999px;background:#2b1b24;color:#ffe9f3;font-size:13px;font-weight:600;box-shadow:0 12px 30px rgba(43,27,36,.25);z-index:30}
 .toast[hidden]{display:none}
-.samples{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:rgba(26,36,56,.55)}
-.samples .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-right:2px}
-.samples .btn{padding:4px 10px;font-size:11.5px}
-.editor-panel.dragover{outline:2px dashed var(--info);outline-offset:-6px}
+.samples{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:#fff8fb}
+.samples .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-right:2px;font-weight:700}
+.samples .btn{padding:5px 12px;font-size:11.5px}
+.editor-panel.dragover{outline:2px dashed var(--pink-deep);outline-offset:-6px}
 .seen{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--muted);white-space:nowrap}
 .spike{margin-top:10px;font-size:12.5px;color:var(--muted)}
 .spike b{color:var(--error)}
 .adv-list{display:grid;gap:8px}
-.adv{background:var(--panel-2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:9px;padding:10px 13px;font-size:13px}
+.adv{background:#fff8fb;border:1px solid var(--line);border-left:4px solid var(--pink);border-radius:12px;padding:11px 14px;font-size:13px}
 .adv b{color:var(--text)}
 .adv .step{color:var(--muted)}
 </style>
@@ -71,9 +74,12 @@ tbody tr:hover{background:rgba(56,189,248,.05)}
 <div class="wrap">
 
   <div class="top">
-    <div>
-      <h1><code>errtop</code></h1>
-      <div class="sub">Paste <code>kubectl logs</code> output · same analysis as the CLI · runs in your browser</div>
+    <div class="brand">
+      <img class="logo" src="coffee-cup.gif" alt=""/>
+      <div>
+        <h1><code>errtop</code></h1>
+        <div class="sub">Find the error that matters first — paste pod logs, get the ranking, the spike minute, and a plain-English hint.</div>
+      </div>
     </div>
     <div class="actions">
       <button class="btn" id="uploadBtn" title="Upload a .log file">Upload .log</button>
