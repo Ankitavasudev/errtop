@@ -59,6 +59,12 @@ tbody tr:hover{background:rgba(56,189,248,.05)}
 .samples .btn{padding:4px 10px;font-size:11.5px}
 .editor-panel.dragover{outline:2px dashed var(--info);outline-offset:-6px}
 .seen{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.spike{margin-top:10px;font-size:12.5px;color:var(--muted)}
+.spike b{color:var(--error)}
+.adv-list{display:grid;gap:8px}
+.adv{background:var(--panel-2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:9px;padding:10px 13px;font-size:13px}
+.adv b{color:var(--text)}
+.adv .step{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -73,6 +79,7 @@ tbody tr:hover{background:rgba(56,189,248,.05)}
       <button class="btn" id="uploadBtn" title="Upload a .log file">Upload .log</button>
       <input type="file" id="fileInput" accept=".log,.txt,.json,text/plain" hidden>
       <button class="btn" id="copyBtn" title="Copy analysis JSON">Copy JSON</button>
+      <button class="btn" id="noteBtn" title="Copy a human-readable incident note">Copy incident note</button>
       <button class="btn" id="soundBtn" title="Toggle sound">Sound</button>
       <a class="btn" href="report.html" title="CLI-generated report from the example log">Generated report</a>
       <a class="btn" href="https://github.com/Ankitavasudev/errtop" target="_blank" rel="noopener">GitHub</a>
@@ -98,6 +105,7 @@ tbody tr:hover{background:rgba(56,189,248,.05)}
   <section class="panel" aria-label="Per-minute timeline">
     <h2>Timeline <span style="text-transform:none;letter-spacing:0;font-weight:400">· lines per minute</span></h2>
     <div class="bars" id="timeline"></div>
+    <div class="spike" id="spikeLine"></div>
   </section>
 
   <section class="panel" aria-label="Top errors">
@@ -106,6 +114,11 @@ tbody tr:hover{background:rgba(56,189,248,.05)}
       <thead><tr><th class="rank">#</th><th>Message</th><th>Seen</th><th style="width:220px">Count</th></tr></thead>
       <tbody id="errorRows"></tbody>
     </table>
+  </section>
+
+  <section class="panel" aria-label="What this could mean">
+    <h2>What could this mean? <span style="text-transform:none;letter-spacing:0;font-weight:400">· simple hints for the top errors — a starting point, not a diagnosis</span></h2>
+    <div class="adv-list" id="adviceList"><div class="empty">Run an analysis to see hints</div></div>
   </section>
 
   <div class="foot">
@@ -169,11 +182,67 @@ function normalizeErrorMessage(line) {
   let t = line.replace(TIMESTAMP_PREFIX, '').replace(LEVEL_PREFIX, '').trim();
   return t === '' ? line.trim() : t;
 }
+/* Beginner hints for common error shapes. Heuristics only — a starting
+   point for the top error, never a diagnosis. */
+const ADVICE = [
+  { re: /executable file not found|no such file|imagepullbackoff|errimagepull/i, title: 'The container cannot start its program',
+    meaning: 'the image, tag, command, or entrypoint is wrong, so the process never launches',
+    step: 'check the image name/tag and command in the deployment spec' },
+  { re: /crashloopbackoff|backoff restarting/i, title: 'The container keeps restarting',
+    meaning: 'the app starts, fails, and Kubernetes keeps restarting it',
+    step: 'read the previous instance logs: kubectl logs --previous' },
+  { re: /panic:|runtime error:/i, title: 'The app crashed on a bug',
+    meaning: 'the program hit an unhandled panic and exited',
+    step: 'read the first stack-trace lines and check what changed in the last deploy' },
+  { re: /oomkilled|out of memory/i, title: 'The container ran out of memory',
+    meaning: 'it used more memory than its limit, so the kernel killed it',
+    step: 'compare memory usage with the limit and raise resources.memory if the app genuinely needs more' },
+  { re: /connection refused/i, title: 'Something refused the connection',
+    meaning: 'the target process is down, or the port/service name is wrong',
+    step: 'check the target pod is Running and the port matches the container port' },
+  { re: /i\/o timeout|context deadline exceeded|timed out|deadline exceeded/i, title: 'A call took too long',
+    meaning: 'a database, network hop, or downstream service is slow or unreachable',
+    step: 'check downstream latency and status first — this is usually a symptom, not the root cause' },
+  { re: /too many connections/i, title: 'The database ran out of connections',
+    meaning: 'every pooled connection is busy, often from a leak or a traffic spike',
+    step: 'check active connections in the database and the app pool size' },
+  { re: /prematurely closed|bad gateway|502/i, title: 'The upstream died mid-request',
+    meaning: 'the proxy expected a response but the app behind it closed the connection',
+    step: 'check whether the upstream pods are restarting around the same time' },
+  { re: /no such host|name resolution|dns/i, title: 'A name could not be found',
+    meaning: 'probably a wrong service name, wrong namespace, or DNS trouble',
+    step: 'verify the service name and namespace in the address being dialled' },
+  { re: /unauthorized|forbidden|permission denied|401|403/i, title: 'Access was refused',
+    meaning: 'missing or wrong credentials, token, or RBAC permissions',
+    step: 'check the token/secret the pod uses and its role bindings' },
+];
+function adviceFor(message) {
+  for (const a of ADVICE) if (a.re.test(message)) return a;
+  return null;
+}
+function buildIncidentNote(r) {
+  const lines = [];
+  lines.push(`errtop summary: ${r.total_lines} log lines analysed, ${r.error_count} errors (${r.error_rate}%), ${r.warn_count} warnings`);
+  const top = r.top_errors[0];
+  if (top) {
+    const seen = (r._seen || {})[top.message];
+    lines.push(`Top error (${top.count}x${seen ? `, first seen ${seen.first}, last ${seen.last}` : ''}): ${top.message}`);
+    const a = adviceFor(top.message);
+    if (a) lines.push(`Likely meaning: ${a.title} - ${a.meaning}. First check: ${a.step}.`);
+  }
+  const mins = Object.entries(r._errorTimeline || {});
+  if (mins.length) {
+    const [m, n] = mins.reduce((best, cur) => (cur[1] > best[1] ? cur : best));
+    lines.push(`Highest error minute: ${m} (${n} errors)`);
+  }
+  return lines.join('\n');
+}
 function analyzeLogs(entries) {
   const result = { total_lines: entries.length, error_count: 0, warn_count: 0, info_count: 0, debug_count: 0,
     top_errors: [], timeline: {}, level_counts: {} };
   const errorMsgs = new Map();
   const seen = {};
+  const errorTimeline = {};
   for (const e of entries) {
     result.level_counts[e.level] = (result.level_counts[e.level] || 0) + 1;
     switch (e.level) {
@@ -182,6 +251,8 @@ function analyzeLogs(entries) {
         let msg = normalizeErrorMessage(e.message).slice(0, 120);
         errorMsgs.set(msg, (errorMsgs.get(msg) || 0) + 1);
         if (e.timestamp) {
+          const minute = e.timestamp.toTimeString().slice(0, 5);
+          errorTimeline[minute] = (errorTimeline[minute] || 0) + 1;
           const clock = e.timestamp.toTimeString().slice(0, 8);
           const prev = seen[msg];
           if (!prev) seen[msg] = { first: clock, last: clock };
@@ -203,6 +274,7 @@ function analyzeLogs(entries) {
     .slice(0, 10)
     .map(([message, count]) => ({ message, count }));
   result._seen = seen;
+  result._errorTimeline = errorTimeline;
   result.error_rate = result.total_lines ? Number((result.error_count / result.total_lines * 100).toFixed(1)) : 0;
   return result;
 }
@@ -258,7 +330,7 @@ function analyze() {
   const lines = text.split('\n').filter(l => l.trim().length > 0);
   Sound.analyze();
   if (!lines.length) {
-    $('summaryCards').innerHTML = ''; $('timeline').innerHTML = '<div class="empty">Paste logs to analyze</div>'; $('errorRows').innerHTML = '';
+    $('summaryCards').innerHTML = ''; $('timeline').innerHTML = '<div class="empty">Paste logs to analyze</div>'; $('errorRows').innerHTML = ''; $('spikeLine').textContent = ''; $('adviceList').innerHTML = '<div class="empty">Run an analysis to see hints</div>';
     return;
   }
   const entries = lines.map(parseLogLine);
@@ -281,6 +353,14 @@ function render() {
     ? minutes.map(([min, n]) => `<div class="bar-row"><span style="font-family:ui-monospace,monospace;color:var(--muted)">${esc(min)}</span><span class="track"><span class="fill" style="width:${(n / max) * 100}%"></span></span><span class="count">${n}</span></div>`).join('')
     : '<div class="empty">No timestamps found — timeline unavailable</div>';
 
+  const errMinutes = Object.entries(r._errorTimeline || {}).sort((a, b) => a[0].localeCompare(b[0]));
+  if (errMinutes.length) {
+    const [spikeMin, spikeN] = errMinutes.reduce((best, cur) => (cur[1] > best[1] ? cur : best));
+    $('spikeLine').innerHTML = `Highest error minute: <b>${esc(spikeMin)}</b> · ${spikeN} error${spikeN === 1 ? '' : 's'} — start looking there first`;
+  } else {
+    $('spikeLine').textContent = '';
+  }
+
   const maxErr = Math.max(1, ...r.top_errors.map(e => e.count));
   $('errorRows').innerHTML = r.top_errors.length
     ? r.top_errors.map((e, i) => {
@@ -294,6 +374,17 @@ function render() {
       </tr>`;
       }).join('')
     : '<tr><td colspan="4" class="empty">No ERROR lines found</td></tr>';
+
+  const hints = [];
+  const usedTitles = new Set();
+  for (const e of r.top_errors) {
+    const a = adviceFor(e.message);
+    if (a && !usedTitles.has(a.title)) { usedTitles.add(a.title); hints.push(a); }
+    if (hints.length >= 3) break;
+  }
+  $('adviceList').innerHTML = hints.length
+    ? hints.map(a => `<div class="adv"><b>${esc(a.title)}</b> — ${esc(a.meaning)}.<br><span class="step">First check: ${esc(a.step)}.</span></div>`).join('')
+    : '<div class="empty">No known pattern in the top errors — start from the most frequent message above and check what changed around then</div>';
 }
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2200); }
 
@@ -331,9 +422,14 @@ panel.addEventListener('drop', async e => {
 $('copyBtn').addEventListener('click', async () => {
   if (!lastResult) return toast('Run an analysis first');
   const cliShape = { ...lastResult };
-  delete cliShape._seen; delete cliShape.error_rate;
+  delete cliShape._seen; delete cliShape._errorTimeline; delete cliShape.error_rate;
   await navigator.clipboard.writeText(JSON.stringify(cliShape, null, 2));
   Sound.copy(); toast('Analysis JSON copied (same shape as the CLI)');
+});
+$('noteBtn').addEventListener('click', async () => {
+  if (!lastResult) return toast('Run an analysis first');
+  await navigator.clipboard.writeText(buildIncidentNote(lastResult));
+  Sound.copy(); toast('Incident note copied — paste it into the ticket');
 });
 $('soundBtn').addEventListener('click', () => { const m = Sound.toggleMute(); toast(m ? 'Sound off' : 'Sound on'); });
 
