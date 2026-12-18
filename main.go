@@ -463,6 +463,8 @@ func main() {
 		Use:   "errtop",
 		Short: "Kubernetes pod log analyzer with filtering and export",
 	}
+	rootCmd.Version = versionString()
+	rootCmd.SetVersionTemplate("errtop {{.Version}}\n")
 
 	var analyzeCmd = &cobra.Command{
 		Use:   "analyze [file]",
